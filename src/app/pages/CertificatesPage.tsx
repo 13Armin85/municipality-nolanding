@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
-  ArrowLeft, ArrowRight, CalendarDays, Download, ExternalLink, FileCheck2,
-  FileText, FolderOpen, Hash, Home, LoaderCircle, Printer, RefreshCw, Search, X,
+  ArrowRight, CalendarDays, Download, ExternalLink, FileCheck2,
+  FileText, FolderOpen, Hash, LoaderCircle, Moon, Printer, RefreshCw, Search, Sun, X,
 } from "lucide-react";
-import { Header } from "../components/Header";
+import { motion } from "motion/react";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "../components/ui/dialog";
@@ -154,31 +154,27 @@ export function CertificatesPage({ isDark, toggleTheme }: { isDark: boolean; tog
 
   return (
     <>
-      <Header isDark={isDark} toggleTheme={toggleTheme} />
-      <main className="certificates-page" dir="rtl">
+      <motion.header initial={{ y: -80 }} animate={{ y: 0 }} className="fixed inset-x-0 top-0 z-50 px-2 pt-2 md:px-4 md:pt-3" dir="rtl">
+        <div className="container mx-auto px-0 md:px-2 lg:px-6">
+          <div className="nav-shell">
+            <div className="flex h-16 items-center justify-between gap-2 px-3 md:h-20 md:px-4">
+              <Link to="/" aria-label="بازگشت به صفحه اصلی" className="header-action-btn inline-flex items-center gap-2 px-3">
+                <ArrowRight className="hidden h-4 w-4 sm:block" />
+                <span className="block text-sm sm:hidden">بازگشت</span>
+              </Link>
+              <h1 className="truncate text-sm font-bold text-foreground md:text-base">گواهی‌ها</h1>
+              <button type="button" onClick={toggleTheme} className="header-action-btn" aria-label="تغییر تم">
+                {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+              </button>
+            </div>
+          </div>
+        </div>
+      </motion.header>
+      <main className="certificates-page section-decor px-3 pb-12 pt-24 md:pb-20 md:pt-28 lg:px-6" dir="rtl">
         <div className="certificates-container">
-          <nav className="certificates-breadcrumb" aria-label="مسیر صفحه">
-            <Link to="/"><Home size={15} aria-hidden="true" />صفحه اصلی</Link>
-            <ArrowLeft size={13} aria-hidden="true" /><span aria-current="page">گواهی‌ها</span>
-          </nav>
-
-          <section className="certificates-hero" aria-labelledby="certificates-title">
-            <div className="certificates-hero-copy">
-              <span className="certificates-eyebrow"><span />اسناد صادرشده</span>
-              <h1 id="certificates-title">گواهی‌های صادرشده،<br /><span>همیشه در دسترس</span></h1>
-              <p>پروانه‌های ساختمان، گواهی پایانکار و پاسخ استعلام‌ها را یکجا ببینید و نسخه اصلی آن‌ها را دریافت کنید.</p>
-              <Link to="/#services" className="certificates-back"><ArrowRight size={15} />بازگشت به خدمات</Link>
-            </div>
-            <div className="certificates-hero-summary">
-              <div className="certificates-hero-icon"><FileCheck2 size={42} strokeWidth={1.4} aria-hidden="true" /></div>
-              <p>{isLoading || error ? "—" : certificates.length.toLocaleString("fa-IR")}</p>
-              <span>گواهی در سامانه</span>
-            </div>
-          </section>
-
-          <section className="certificates-library" aria-labelledby="certificates-library-title">
+          <section className="certificates-library soft-card mesh-panel" aria-labelledby="certificates-library-title">
             <div className="certificates-library-heading">
-              <div><h2 id="certificates-library-title">فهرست گواهی‌ها</h2><p>اطلاعات هر گواهی و فایل اصلی PDF</p></div>
+              <div className="flex items-center gap-2"><FileCheck2 className="h-4 w-4 text-primary" aria-hidden="true" /><h2 id="certificates-library-title">فهرست گواهی‌ها</h2></div>
               <button type="button" className="certificate-button" onClick={() => setAttempt(value => value + 1)} disabled={isLoading}>
                 <RefreshCw size={15} className={isLoading ? "animate-spin" : ""} aria-hidden="true" />به‌روزرسانی
               </button>
@@ -205,7 +201,7 @@ export function CertificatesPage({ isDark, toggleTheme }: { isDark: boolean; tog
               : <>
                 <p role="status" className="certificates-result-count">نمایش {filtered.length.toLocaleString("fa-IR")} گواهی از {certificates.length.toLocaleString("fa-IR")} گواهی</p>
                 <div className="certificates-grid">
-                  {filtered.map(certificate => <article key={certificate.id} className="certificate-card">
+                  {filtered.map(certificate => <article key={certificate.id} className="certificate-card soft-card">
                     <div className="certificate-card-top"><span className="certificate-card-icon"><FileCheck2 size={24} strokeWidth={1.6} aria-hidden="true" /></span><span className="certificate-file-badge">PDF</span></div>
                     <h3>{certificate.type}</h3>
                     <dl className="certificate-metadata">

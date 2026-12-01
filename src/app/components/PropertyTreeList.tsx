@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, MapPin } from "lucide-react";
+import { FolderOpen, MapPin } from "lucide-react";
 import {
   getSelectedPropertyFullCode,
   normalizeRenewalCode,
@@ -19,7 +18,6 @@ import {
 import {
   fetchCurrentUserPropertyFiles,
   getCurrentUserNationalCode,
-  getInitialExpandedTreeIds as getInitialExpandedPropertyTreeIds,
   getPropertyFileList,
   mapApiFilesToTreeProperties,
   type PropertyItem,
@@ -64,21 +62,6 @@ const mapTreeItems = (
     };
   });
 
-const getInitialExpandedTreeIds = (items: PropertyTreeItem[]) => {
-  const ids: string[] = [];
-
-  const collectExpandedParents = (node: PropertyTreeItem) => {
-    if (node.items.length > 0) {
-      ids.push(node.id);
-    }
-
-    node.items.forEach(collectExpandedParents);
-  };
-
-  items.forEach(collectExpandedParents);
-  return ids;
-};
-
 const fetchPropertyFile = async (token: string): Promise<ApiResponse> =>
   fetchCurrentUserPropertyFiles(token);
 
@@ -104,31 +87,12 @@ export function PropertyTreeList({
   const [selectedTreeItemCode, setSelectedTreeItemCode] = useState<
     string | null
   >(() => selectedPropertyFullCode ?? getSelectedPropertyFullCode());
-  const [expandedTreeIds, setExpandedTreeIds] = useState<Set<string>>(
-    () => new Set(),
-  );
   const [isMapOpen, setIsMapOpen] = useState(showMap);
 
   const handleSelectTreeItem = (
     property: PropertyItem,
     treeItem: PropertyTreeItem,
   ) => {
-    const hasChildren = treeItem.items.length > 0;
-
-    if (hasChildren) {
-      setExpandedTreeIds((prev) => {
-        const next = new Set(prev);
-
-        if (next.has(treeItem.id)) {
-          next.delete(treeItem.id);
-        } else {
-          next.add(treeItem.id);
-        }
-
-        return next;
-      });
-    }
-
     const selectedCode = treeItem.fullCode || property.fullCode;
     setSelectedTreeItemCode(selectedCode);
     persistSelectedPropertyByFullCode(selectedCode, treeItem.id);
@@ -213,13 +177,6 @@ export function PropertyTreeList({
         );
 
         setPropertyItems(mapped);
-        setExpandedTreeIds(
-          new Set(
-            mapped.flatMap((property) =>
-              getInitialExpandedPropertyTreeIds(property.treeItems).slice(0, 1),
-            ),
-          ),
-        );
       } catch {
         setError("خطا در اتصال به سرور. لطفا دوباره تلاش کنید.");
       } finally {
@@ -263,7 +220,6 @@ export function PropertyTreeList({
   ) =>
     items.map((treeItem) => {
       const hasChildren = treeItem.items.length > 0;
-      const isExpanded = expandedTreeIds.has(treeItem.id);
       const isSelected =
         normalizeRenewalCode(selectedTreeItemCode) ===
         normalizeRenewalCode(treeItem.fullCode || property.fullCode);
@@ -272,13 +228,14 @@ export function PropertyTreeList({
         <div key={`${property.id}-${treeItem.id}`} className="space-y-2">
           <button
             type="button"
+            aria-pressed={isSelected}
             onClick={() => handleSelectTreeItem(property, treeItem)}
             className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-right transition-all active:scale-[0.99] ${compact ? "text-xs" : "text-sm"} ${
               isSelected
                 ? "border-primary bg-primary/10 shadow-sm"
                 : "border-border/70 bg-card/60 hover:border-primary/40 hover:bg-muted/20"
             }`}
-            style={{ paddingRight: `${8 + depth * 16}px` }}
+            style={{ paddingRight: `${8 + Math.min(depth, 2) * 12}px` }}
           >
             <span className="flex min-w-0 items-center gap-2">
               <span
@@ -289,17 +246,13 @@ export function PropertyTreeList({
                 }`}
               >
                 {hasChildren ? (
-                  <ChevronDown
-                    className={`h-3 w-3 transition-transform ${
-                      isExpanded ? "" : "rotate-90"
-                    }`}
-                  />
+                  <FolderOpen className="h-3 w-3" />
                 ) : (
                   <MapPin className="h-3 w-3" />
                 )}
               </span>
               <span
-                className={`min-w-0 leading-5 ${compact ? "text-xs" : "text-sm"} ${
+                className={`min-w-0 break-words [overflow-wrap:anywhere] leading-5 ${compact ? "text-xs" : "text-sm"} ${
                   isSelected
                     ? "font-semibold text-foreground"
                     : "font-medium text-foreground/80"
@@ -315,20 +268,7 @@ export function PropertyTreeList({
             )}
           </button>
 
-          <AnimatePresence initial={false}>
-            {hasChildren && isExpanded && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden border-r border-border/70 pr-2"
-              >
-                <div className="space-y-1.5 py-1">
-                  {renderTreeItems(property, treeItem.items, depth + 1)}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {hasChildren && renderTreeItems(property, treeItem.items, depth + 1)}
         </div>
       );
     });

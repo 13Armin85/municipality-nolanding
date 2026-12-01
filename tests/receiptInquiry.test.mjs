@@ -44,7 +44,7 @@ test("receipt fetches the existing public ReceiveBill API with code, owner and c
   assert.equal(new Headers(requests[0].options.headers).has("Authorization"), false);
   assert.equal(result.NameOwner, bill.NameOwner);
   assert.equal(result.Address, bill.Address);
-  assert.equal(getReceiptTotal(result), 10582693);
+  assert.equal(getReceiptTotal(result), 9700802);
   assert.equal(result.PaymentStatus, "false");
   assert.equal(result.ShenaseGhabz, bill.ShenaseGhabz);
   assert.equal(result.ShenasePardakht, bill.ShenasePardakht);
@@ -84,7 +84,7 @@ test("known API aliases and string decimal amounts are normalized without droppi
   assert.equal(result.NameOwner, "نام دریافتی");
   assert.equal(result.Address, "نشانی دریافتی");
   assert.equal(result.PaymentStatus, "true");
-  assert.equal(getReceiptTotal(result), 10582693);
+  assert.equal(getReceiptTotal(result), 9700802);
 });
 
 test("API omissions retain known link details but never invent missing owner or address data", async () => {

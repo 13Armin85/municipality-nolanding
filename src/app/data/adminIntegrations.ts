@@ -1,5 +1,6 @@
 import { dotNet10ApiFetch } from "./api";
 import { AUTH_TOKEN_KEY } from "../utils/authStorage";
+import { pageQuery, readPage, type PageRequest, type PageResult } from "./pagination";
 
 type ApiEnvelope<T = unknown> = {
   isSuccess?: boolean;
@@ -126,16 +127,15 @@ export async function fetchShahkarSettings(
 }
 
 export async function fetchShahkarLogs(
+  request: PageRequest = { pageNumber: 1, pageSize: 10 },
   signal?: AbortSignal,
-): Promise<ShahkarLog[]> {
-  const data = (await requestAdminSettings<ShahkarLog[]>(
-    SHAHKAR_LOGS_ENDPOINT,
+): Promise<PageResult<ShahkarLog>> {
+  const data = await requestAdminSettings(
+    `${SHAHKAR_LOGS_ENDPOINT}?${pageQuery(request)}`,
     { method: "GET", signal },
     "دریافت گزارشات شاهکار ناموفق بود.",
-  )) as ApiEnvelope<ShahkarLog[]> | ShahkarLog[];
-
-  if (Array.isArray(data)) return data;
-  return data.value ?? data.Value ?? [];
+  );
+  return readPage<ShahkarLog>(data, request);
 }
 
 export async function saveShahkarSettings(
@@ -192,15 +192,16 @@ export async function fetchSmsPanelTypes(
   }
 }
 
-export async function fetchSmsLogs(signal?: AbortSignal): Promise<SmsLog[]> {
-  const data = (await requestAdminSettings<SmsLog[]>(
-    SMS_LOGS_ENDPOINT,
+export async function fetchSmsLogs(
+  request: PageRequest = { pageNumber: 1, pageSize: 10 },
+  signal?: AbortSignal,
+): Promise<PageResult<SmsLog>> {
+  const data = await requestAdminSettings(
+    `${SMS_LOGS_ENDPOINT}?${pageQuery(request)}`,
     { method: "GET", signal },
     "دریافت گزارشات پنل پیامکی ناموفق بود.",
-  )) as ApiEnvelope<SmsLog[]> | SmsLog[];
-
-  if (Array.isArray(data)) return data;
-  return data.value ?? data.Value ?? [];
+  );
+  return readPage<SmsLog>(data, request);
 }
 
 export async function saveSmsSettings(

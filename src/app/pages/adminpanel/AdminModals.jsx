@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getAdminRoleLabel } from "../../data/adminUsers";
 import { AnimatePresence, motion } from "motion/react";
 import {
   CalendarDays,
@@ -216,13 +217,7 @@ function RolePickerModal({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">
-                        {role.name}
-                      </span>
-                      <span
-                        className="block truncate font-mono text-[10px] text-muted-foreground"
-                        dir="ltr"
-                      >
-                        {role.id}
+                        {getAdminRoleLabel(role.name)}
                       </span>
                     </span>
                   </button>
@@ -274,17 +269,9 @@ function RoleField({
                 : "text-muted-foreground"
             }`}
           >
-            {selectedRole?.name ||
+            {getAdminRoleLabel(selectedRole?.name) ||
               (form.roleId ? "نقش فعلی کاربر" : "انتخاب نقش")}
           </span>
-          {form.roleId && (
-            <span
-              className="block truncate font-mono text-[10px] text-muted-foreground"
-              dir="ltr"
-            >
-              {form.roleId}
-            </span>
-          )}
         </span>
         <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
       </button>

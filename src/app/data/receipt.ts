@@ -117,7 +117,5 @@ export function getReceiptPaymentStatus(value: string) {
 }
 
 export function getReceiptTotal(receipt: ReceiptDetails): number | null {
-  if (receipt.Price === null || receipt.DelayedPrice === null) return null;
-  const total = receipt.Price + receipt.DelayedPrice;
-  return Number.isSafeInteger(total) ? total : null;
+  return Number.isSafeInteger(receipt.Price) ? receipt.Price : null;
 }

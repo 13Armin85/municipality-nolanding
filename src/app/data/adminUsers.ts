@@ -1,5 +1,31 @@
 import { dotNet10ApiFetch } from "./api";
 import { AUTH_TOKEN_KEY } from "../utils/authStorage";
+import { pageQuery, readPage, type PageRequest, type PageResult } from "./pagination";
+
+export interface AdminUserFilters {
+  name?: string;
+  family?: string;
+  userName?: string;
+  nationalCode?: string;
+  phoneNumber?: string;
+  isActive?: boolean;
+}
+
+export function toAdminUserFilters(
+  values: Partial<Record<keyof AdminUserFilters, string>>,
+): AdminUserFilters {
+  const filters: AdminUserFilters = {};
+  for (const key of ["name", "family", "userName", "nationalCode", "phoneNumber"] as const) {
+    const value = (values[key] ?? "").trim().replace(/[۰-۹٠-٩]/g, digit =>
+      String(digit.charCodeAt(0) >= 0x06f0 ? digit.charCodeAt(0) - 0x06f0 : digit.charCodeAt(0) - 0x0660),
+    );
+    if (value) filters[key] = value;
+  }
+  if (values.isActive === "true" || values.isActive === "false") {
+    filters.isActive = values.isActive === "true";
+  }
+  return filters;
+}
 
 export interface AdminUser {
   id: string;
@@ -159,6 +185,20 @@ function normalizeAdminUser(user: RawAdminUser): AdminUser {
   };
 }
 
+export function getAdminRoleLabel(name?: string | null): string {
+  const label = name?.trim() ?? "";
+  switch (label.toLowerCase()) {
+    case "user":
+    case "یوزر":
+      return "کاربر";
+    case "admin":
+    case "ادمین":
+      return "مدیر";
+    default:
+      return label;
+  }
+}
+
 function normalizeAdminRole(role: RawAdminRole): AdminRole {
   return {
     id: role.id ?? role.Id ?? "",
@@ -242,15 +282,22 @@ function toUpdateAdminUserFormData(user: UpdateAdminUser) {
 }
 
 export async function fetchAdminUsers(
+  request: PageRequest & AdminUserFilters = { pageNumber: 1, pageSize: 10 },
   signal?: AbortSignal,
-): Promise<AdminUser[]> {
-  const response = await dotNet10ApiFetch(USERS_ENDPOINT, {
+): Promise<PageResult<AdminUser>> {
+  const query = pageQuery(request);
+  for (const key of ["name", "family", "userName", "nationalCode", "phoneNumber", "isActive"] as const) {
+    const value = request[key];
+    if (value !== undefined && String(value).trim() !== "") query.set(key, String(value).trim());
+  }
+  const response = await dotNet10ApiFetch(`${USERS_ENDPOINT}?${query}`, {
     method: "GET",
     headers: getAuthHeaders(),
     signal,
   });
-  const data = await parseResponse<RawAdminUser[]>(response);
-  return (data.value ?? data.Value ?? []).map(normalizeAdminUser);
+  const data = await parseResponse(response);
+  const page = readPage<RawAdminUser>(data, request);
+  return { ...page, items: page.items.map(normalizeAdminUser) };
 }
 
 export async function fetchAdminRoles(

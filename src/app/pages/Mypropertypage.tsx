@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowRight,
-  ChevronDown,
+  FolderOpen,
   Info,
   MapPin,
   Minus,
@@ -101,21 +101,6 @@ const mapTreeItems = (
     };
   });
 
-const getInitialExpandedTreeIds = (items: PropertyTreeItem[]) => {
-  const ids: string[] = [];
-
-  const collectExpandedParents = (node: PropertyTreeItem) => {
-    if (node.items.length > 0) {
-      ids.push(node.id);
-    }
-
-    node.items.forEach(collectExpandedParents);
-  };
-
-  items.forEach(collectExpandedParents);
-  return ids;
-};
-
 const findTreeItemByFullCode = (
   items: PropertyTreeItem[],
   fullCode: string,
@@ -152,9 +137,6 @@ export function MyPropertyPage({ isDark, toggleTheme }: MyPropertyPageProps) {
   const [selectedProperty, setSelectedProperty] = useState<PropertyItem | null>(
     null,
   );
-  const [expandedTreeIds, setExpandedTreeIds] = useState<Set<string>>(
-    () => new Set(),
-  );
 
   const [propertyItems, setPropertyItems] = useState<PropertyItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -187,22 +169,6 @@ export function MyPropertyPage({ isDark, toggleTheme }: MyPropertyPageProps) {
     property: PropertyItem,
     treeItem: PropertyTreeItem,
   ) => {
-    const hasChildren = treeItem.items.length > 0;
-
-    if (hasChildren) {
-      setExpandedTreeIds((prev) => {
-        const next = new Set(prev);
-
-        if (next.has(treeItem.id)) {
-          next.delete(treeItem.id);
-        } else {
-          next.add(treeItem.id);
-        }
-
-        return next;
-      });
-    }
-
     handleSelectProperty({
       ...property,
       id: treeItem.id,
@@ -306,13 +272,6 @@ export function MyPropertyPage({ isDark, toggleTheme }: MyPropertyPageProps) {
         );
 
         setPropertyItems(mapped);
-        setExpandedTreeIds(
-          new Set(
-            mapped.flatMap((property) =>
-              getInitialExpandedTreeIds(property.treeItems).slice(0, 1),
-            ),
-          ),
-        );
 
         const storedRenewalCode = getSelectedPropertyFullCode();
         if (storedRenewalCode) {
@@ -366,7 +325,6 @@ export function MyPropertyPage({ isDark, toggleTheme }: MyPropertyPageProps) {
   ) =>
     items.map((treeItem) => {
       const hasChildren = treeItem.items.length > 0;
-      const isExpanded = expandedTreeIds.has(treeItem.id);
       const isSelected =
         selectedPropertyId === treeItem.id ||
         normalizeRenewalCode(selectedProperty?.fullCode) ===
@@ -376,13 +334,14 @@ export function MyPropertyPage({ isDark, toggleTheme }: MyPropertyPageProps) {
         <div key={`${property.id}-${treeItem.id}`} className="space-y-2">
           <button
             type="button"
+            aria-pressed={isSelected}
             onClick={() => handleSelectTreeItem(property, treeItem)}
             className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-right transition-all active:scale-[0.99] ${
               isSelected
                 ? "border-primary bg-primary/10 shadow-sm"
                 : "border-border/70 bg-card/60 hover:border-primary/40 hover:bg-muted/20"
             }`}
-            style={{ paddingRight: `${12 + depth * 22}px` }}
+            style={{ paddingRight: `${12 + Math.min(depth, 2) * 12}px` }}
           >
             <span className="flex min-w-0 items-center gap-2">
               <span
@@ -393,17 +352,13 @@ export function MyPropertyPage({ isDark, toggleTheme }: MyPropertyPageProps) {
                 }`}
               >
                 {hasChildren ? (
-                  <ChevronDown
-                    className={`h-4 w-4 transition-transform ${
-                      isExpanded ? "" : "rotate-90"
-                    }`}
-                  />
+                  <FolderOpen className="h-4 w-4" />
                 ) : (
                   <MapPin className="h-4 w-4" />
                 )}
               </span>
               <span
-                className={`min-w-0 text-xs leading-6 md:text-sm ${
+                className={`min-w-0 break-words [overflow-wrap:anywhere] text-xs leading-6 md:text-sm ${
                   isSelected
                     ? "font-semibold text-foreground"
                     : "font-medium text-foreground/80"
@@ -430,20 +385,7 @@ export function MyPropertyPage({ isDark, toggleTheme }: MyPropertyPageProps) {
             </span>
           </button>
 
-          <AnimatePresence initial={false}>
-            {hasChildren && isExpanded && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden border-r border-border/70 pr-3"
-              >
-                <div className="space-y-2 py-1">
-                  {renderTreeItems(property, treeItem.items, depth + 1)}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {hasChildren && renderTreeItems(property, treeItem.items, depth + 1)}
         </div>
       );
     });

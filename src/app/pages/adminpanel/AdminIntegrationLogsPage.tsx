@@ -6,8 +6,10 @@ import {
   RefreshCw,
   Send,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { PaginationControls } from "../../components/PaginationControls";
+import type { PageRequest, PageResult } from "../../data/pagination";
 import {
   fetchShahkarLogs,
   fetchSmsLogs,
@@ -257,20 +259,31 @@ function IntegrationLogsPage<T extends { id: string }>({
   description: string;
   emptyText: string;
   icon: ReactNode;
-  fetchLogs: (signal?: AbortSignal) => Promise<T[]>;
+  fetchLogs: (request: PageRequest, signal?: AbortSignal) => Promise<PageResult<T>>;
   columns: Column<T>[];
 }) {
   const [rows, setRows] = useState<T[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [message, setMessage] = useState<Message>(null);
+  const [paging, setPaging] = useState({ pageNumber: 1, pageSize: 10 });
+  const [page, setPage] = useState<PageResult<T> | null>(null);
+  const requestId = useRef(0);
 
   const loadLogs = useCallback(
     async (signal?: AbortSignal) => {
+      const currentRequest = ++requestId.current;
       setIsLoading(true);
+      setRows([]);
+      setPage(null);
+      setMessage(null);
       try {
-        setRows(await fetchLogs(signal));
+        const result = await fetchLogs(paging, signal);
+        if (signal?.aborted || currentRequest !== requestId.current) return;
+        setRows(result.items);
+        setPage(result);
         setMessage(null);
       } catch (error) {
+        if (signal?.aborted || currentRequest !== requestId.current) return;
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
@@ -283,10 +296,10 @@ function IntegrationLogsPage<T extends { id: string }>({
               : "دریافت گزارشات ناموفق بود.",
         });
       } finally {
-        if (!signal?.aborted) setIsLoading(false);
+        if (!signal?.aborted && currentRequest === requestId.current) setIsLoading(false);
       }
     },
-    [fetchLogs],
+    [fetchLogs, paging],
   );
 
   useEffect(() => {
@@ -304,7 +317,7 @@ function IntegrationLogsPage<T extends { id: string }>({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex h-10 items-center rounded-xl border border-primary/25 bg-primary/10 px-3 text-xs font-bold text-primary">
-            {rows.length} گزارش
+            {page?.totalCount === null || !page ? `${rows.length.toLocaleString("fa-IR")} گزارش در این صفحه` : `${page.totalCount.toLocaleString("fa-IR")} گزارش`}
           </span>
           <button
             type="button"
@@ -335,6 +348,8 @@ function IntegrationLogsPage<T extends { id: string }>({
           <div className="flex justify-center py-12">
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
           </div>
+        ) : message?.type === "error" ? (
+          <div role="alert" className="px-5 py-10 text-center text-sm text-destructive">دریافت گزارش‌ها انجام نشد. دوباره تلاش کنید.</div>
         ) : rows.length === 0 ? (
           <div className="px-5 py-10 text-center">
             <FileText className="mx-auto h-9 w-9 text-muted-foreground/50" />
@@ -343,6 +358,15 @@ function IntegrationLogsPage<T extends { id: string }>({
         ) : (
           <LogsTable columns={columns} rows={rows} />
         )}
+        <PaginationControls
+          {...paging}
+          totalCount={page?.totalCount ?? null}
+          totalPages={page?.totalPages ?? null}
+          hasNextPage={page?.hasNextPage ?? false}
+          isLoading={isLoading}
+          onPageChange={pageNumber => setPaging(current => ({ ...current, pageNumber }))}
+          onPageSizeChange={pageSize => setPaging({ pageNumber: 1, pageSize })}
+        />
       </div>
     </div>
   );

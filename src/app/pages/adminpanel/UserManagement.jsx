@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { PaginationControls } from "../../components/PaginationControls";
 import { AnimatePresence, motion } from "motion/react";
 import {
   CheckCircle2,
   Edit3,
+  Filter,
   KeyRound,
   Loader2,
   Power,
@@ -19,6 +21,8 @@ import {
   deleteAdminUser,
   fetchAdminRoles,
   fetchAdminUsers,
+  getAdminRoleLabel,
+  toAdminUserFilters,
   updateAdminUser,
 } from "../../data/adminUsers";
 import {
@@ -34,6 +38,25 @@ const statusStyles = {
 };
 
 const roleStyle = "bg-blue-500/10 text-blue-600 border-blue-500/20";
+
+const emptyUserFilters = {
+  name: "",
+  family: "",
+  userName: "",
+  nationalCode: "",
+  phoneNumber: "",
+  isActive: "",
+};
+
+const userFilterFields = [
+  { name: "name", label: "نام" },
+  { name: "family", label: "نام خانوادگی" },
+  { name: "userName", label: "نام کاربری", dir: "ltr" },
+  { name: "nationalCode", label: "کد ملی", dir: "ltr", inputMode: "numeric" },
+  { name: "phoneNumber", label: "شماره تماس", dir: "ltr", inputMode: "tel" },
+];
+
+const filterInputClass = "min-h-11 w-full rounded-lg border border-border/70 bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10";
 
 function fullName(user) {
   return `${user.name || ""} ${user.family || ""}`.trim() || "بدون نام";
@@ -125,7 +148,7 @@ function UserCard({
       </dl>
       <div className="flex flex-wrap items-start gap-2">
         <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${roleStyle}`}>
-          {user.roleName || "بدون نقش"}
+          {getAdminRoleLabel(user.roleName) || "بدون نقش"}
         </span>
         <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${user.isActive ? statusStyles.active : statusStyles.inactive}`}>
           {user.isActive ? (
@@ -142,7 +165,11 @@ function UserCard({
 
 export function UserManagement() {
   const [users, setUsers] = useState([]);
-  const [search, setSearch] = useState("");
+  const [filterForm, setFilterForm] = useState(emptyUserFilters);
+  const [paging, setPaging] = useState({ pageNumber: 1, pageSize: 10 });
+  const [filters, setFilters] = useState({});
+  const [page, setPage] = useState(null);
+  const requestId = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [roles, setRoles] = useState([]);
@@ -155,18 +182,37 @@ export function UserManagement() {
   const [statusLoadingId, setStatusLoadingId] = useState(null);
 
   const loadUsers = useCallback(async (signal) => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     setError("");
+    setUsers([]);
+    setPage(null);
     try {
-      setUsers(await fetchAdminUsers(signal));
+      const result = await fetchAdminUsers({ ...paging, ...filters }, signal);
+      if (signal?.aborted || currentRequest !== requestId.current) return;
+      setUsers(result.items);
+      setPage(result);
     } catch (requestError) {
+      if (signal?.aborted || currentRequest !== requestId.current) return;
       if (requestError.name !== "AbortError") {
         setError(requestError.message || "دریافت فهرست کاربران انجام نشد.");
       }
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!signal?.aborted && currentRequest === requestId.current) setLoading(false);
     }
-  }, []);
+  }, [paging, filters]);
+
+  const handleApplyFilters = (event) => {
+    event.preventDefault();
+    setFilters(toAdminUserFilters(filterForm));
+    setPaging(current => ({ ...current, pageNumber: 1 }));
+  };
+
+  const handleResetFilters = () => {
+    setFilterForm(emptyUserFilters);
+    setFilters({});
+    setPaging(current => ({ ...current, pageNumber: 1 }));
+  };
 
   const loadRoles = useCallback(async (signal) => {
     setRolesLoading(true);
@@ -185,24 +231,14 @@ export function UserManagement() {
   useEffect(() => {
     const controller = new AbortController();
     void loadUsers(controller.signal);
+    return () => controller.abort();
+  }, [loadUsers]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     void loadRoles(controller.signal);
     return () => controller.abort();
-  }, [loadRoles, loadUsers]);
-
-  const filteredUsers = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("fa");
-    if (!query) return users;
-
-    return users.filter((user) =>
-      [
-        fullName(user),
-        user.userName,
-        user.nationalCode,
-        user.phoneNumber,
-        user.roleName,
-      ].some((value) => String(value || "").toLocaleLowerCase("fa").includes(query)),
-    );
-  }, [search, users]);
+  }, [loadRoles]);
 
   const handleAdd = async (newUser) => {
     await createAdminUser(newUser);
@@ -218,7 +254,11 @@ export function UserManagement() {
 
   const handleDelete = async () => {
     await deleteAdminUser(deleteUser.id);
-    setUsers((current) => current.filter((user) => user.id !== deleteUser.id));
+    if (users.length === 1 && paging.pageNumber > 1) {
+      setPaging(current => ({ ...current, pageNumber: current.pageNumber - 1 }));
+    } else {
+      await loadUsers();
+    }
     setDeleteUser(null);
   };
 
@@ -248,7 +288,7 @@ export function UserManagement() {
             مدیریت کاربران
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
-            {users.length} کاربر در سیستم
+            {page?.totalCount == null ? `${users.length.toLocaleString("fa-IR")} کاربر در این صفحه` : `${page.totalCount.toLocaleString("fa-IR")} کاربر`}
           </p>
         </div>
         <button
@@ -261,27 +301,57 @@ export function UserManagement() {
         </button>
       </div>
 
-      <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="جستجو بر اساس نام، کد ملی، نام کاربری یا شماره تماس..."
-            className="w-full rounded-lg border border-border/70 bg-card py-2.5 pl-4 pr-10 text-sm outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/10"
-          />
+      <form onSubmit={handleApplyFilters} autoComplete="off" aria-label="فیلتر کاربران" className="rounded-xl border border-border/70 bg-card p-4 sm:p-5">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <Filter className="h-4 w-4 text-primary" aria-hidden="true" />
+            فیلتر کاربران
+          </h3>
+          <button
+            type="button"
+            onClick={() => void loadUsers()}
+            disabled={loading}
+            aria-label="به‌روزرسانی فهرست"
+            title="به‌روزرسانی فهرست"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/70 text-muted-foreground hover:bg-muted disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadUsers()}
-          disabled={loading}
-          aria-label="به‌روزرسانی فهرست"
-          title="به‌روزرسانی فهرست"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-card text-muted-foreground hover:bg-muted disabled:opacity-50"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-        </button>
-      </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {userFilterFields.map(field => (
+            <label key={field.name} className="min-w-0 space-y-2 text-sm text-muted-foreground">
+              <span className="block">{field.label}</span>
+              <input
+                type="text"
+                name={field.name}
+                dir={field.dir}
+                inputMode={field.inputMode}
+                value={filterForm[field.name]}
+                onChange={event => setFilterForm(current => ({ ...current, [field.name]: event.target.value }))}
+                className={filterInputClass}
+              />
+            </label>
+          ))}
+          <label className="min-w-0 space-y-2 text-sm text-muted-foreground">
+            <span className="block">وضعیت کاربر</span>
+            <select name="isActive" value={filterForm.isActive} onChange={event => setFilterForm(current => ({ ...current, isActive: event.target.value }))} className={filterInputClass}>
+              <option value="">همه وضعیت‌ها</option>
+              <option value="true">فعال</option>
+              <option value="false">غیرفعال</option>
+            </select>
+          </label>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/70 pt-4">
+          <button type="submit" disabled={loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+            <Search className="h-4 w-4" aria-hidden="true" />
+            اعمال فیلتر
+          </button>
+          <button type="button" onClick={handleResetFilters} disabled={Object.values(filterForm).every(value => value === "") && Object.keys(filters).length === 0} className="min-h-11 rounded-lg border border-border/70 px-4 text-sm font-medium text-muted-foreground hover:bg-muted disabled:opacity-50">
+            پاک کردن فیلترها
+          </button>
+        </div>
+      </form>
 
       {error && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -322,7 +392,7 @@ export function UserManagement() {
                 </thead>
                 <tbody>
                   <AnimatePresence>
-                    {filteredUsers.map((user, index) => (
+                    {users.map((user, index) => (
                       <motion.tr
                         key={user.id}
                         initial={{ opacity: 0 }}
@@ -348,7 +418,7 @@ export function UserManagement() {
                         ))}
                         <td>
                           <span className={`inline-flex max-w-full items-center [overflow-wrap:anywhere] rounded-full border px-2 py-0.5 text-xs font-medium leading-5 ${roleStyle}`}>
-                            {user.roleName || "بدون نقش"}
+                            {getAdminRoleLabel(user.roleName) || "بدون نقش"}
                           </span>
                         </td>
                         <td>
@@ -383,7 +453,7 @@ export function UserManagement() {
 
           <div className="grid min-w-0 grid-cols-1 gap-3 xl:hidden">
             <AnimatePresence>
-              {filteredUsers.map((user) => (
+              {users.map((user) => (
                 <UserCard
                   key={user.id}
                   user={user}
@@ -397,13 +467,23 @@ export function UserManagement() {
             </AnimatePresence>
           </div>
 
-          {filteredUsers.length === 0 && (
+          {users.length === 0 && !error && (
             <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
               کاربری مطابق جستجوی شما پیدا نشد.
             </div>
           )}
         </>
       )}
+
+      <PaginationControls
+        {...paging}
+        totalCount={page?.totalCount ?? null}
+        totalPages={page?.totalPages ?? null}
+        hasNextPage={page?.hasNextPage ?? false}
+        isLoading={loading}
+        onPageChange={pageNumber => setPaging(current => ({ ...current, pageNumber }))}
+        onPageSizeChange={pageSize => setPaging({ pageNumber: 1, pageSize })}
+      />
 
       <AnimatePresence>
         {showAddModal && (

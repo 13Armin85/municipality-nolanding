@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { Link, useSearchParams } from "react-router";
 import {
   ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, CreditCard,
-  FileText, Home, Info, LoaderCircle, Moon, Sun, ShieldCheck, UserRound,
+  FileText, Home, LoaderCircle, Moon, Sun, ShieldCheck, UserRound,
   XCircle,
 } from "lucide-react";
 import {
@@ -111,10 +111,6 @@ function ReceiptContent({ receipt, isRefreshing }: { receipt: ReceiptDetails; is
           <h1 id="receipt-title">قبض عوارض شهری</h1>
           <p className="receipt-subtitle">{receipt.Description || "جزئیات قبض و پرداخت عوارض"}</p>
         </div>
-        <span className={`receipt-status receipt-status--${status}`}>
-          {isPaid ? <CheckCircle2 size={15} aria-hidden="true" /> : <Info size={15} aria-hidden="true" />}
-          {isPaid ? "پرداخت‌شده" : status === "unpaid" ? "در انتظار پرداخت" : "وضعیت نامشخص"}
-        </span>
       </div>
 
       <dl className="receipt-meta-strip">
@@ -129,7 +125,6 @@ function ReceiptContent({ receipt, isRefreshing }: { receipt: ReceiptDetails; is
             <Detail label="نام مالک" value={receipt.NameOwner} />
             <Detail label="کد نوسازی" value={receipt.CodeNosazi} numeric />
           </dl>
-          <dl className="receipt-address"><Detail label="نشانی ملک" value={receipt.Address} /></dl>
           <dl className="receipt-description"><Detail label="شرح قبض" value={receipt.Description} /></dl>
         </section>
 
@@ -138,7 +133,6 @@ function ReceiptContent({ receipt, isRefreshing }: { receipt: ReceiptDetails; is
           <dl className="receipt-identifiers">
             <Detail label="شناسه قبض" value={receipt.ShenaseGhabz} numeric />
             <Detail label="شناسه پرداخت" value={receipt.ShenasePardakht} numeric />
-            <Detail label="وضعیت پرداخت" value={isPaid ? "پرداخت‌شده" : status === "unpaid" ? "در انتظار پرداخت" : "وضعیت نامشخص"} />
           </dl>
         </section>
 
@@ -149,17 +143,17 @@ function ReceiptContent({ receipt, isRefreshing }: { receipt: ReceiptDetails; is
           <dl><Detail label={isPaid ? "مبلغ کل قبض (ریال)" : "مبلغ قابل پرداخت (ریال)"} value={money(total)} numeric={total !== null} /></dl>
         </div>
         <button type="button" className="receipt-pay-button" onClick={handlePayment}
-          disabled={Boolean(paymentIssue) || isPaying} aria-busy={isPaying} aria-describedby="receipt-payment-hint">
+          disabled={Boolean(paymentIssue) || isPaying} aria-busy={isPaying} aria-describedby={paymentIssue ? "receipt-payment-hint" : undefined}>
           {isPaying ? <LoaderCircle size={20} className="animate-spin" aria-hidden="true" />
             : isPaid ? <CheckCircle2 size={20} aria-hidden="true" /> : <CreditCard size={20} aria-hidden="true" />}
           {isPaying ? "در حال اتصال به درگاه…" : isPaid ? "قبض پرداخت شده است" : "پرداخت قبض"}
           {!isPaid && !isPaying && <ArrowLeft size={18} className="receipt-pay-arrow" aria-hidden="true" />}
         </button>
         {paymentError && <p role="alert" className="receipt-payment-error">{paymentError}</p>}
-        <p id="receipt-payment-hint" className="receipt-payment-hint">
+        {paymentIssue && <p id="receipt-payment-hint" className="receipt-payment-hint">
           <ShieldCheck size={15} aria-hidden="true" />
-          <span>{paymentIssue || "با انتخاب پرداخت، به درگاه امن آسان‌پرداخت منتقل می‌شوید."}</span>
-        </p>
+          <span>{paymentIssue}</span>
+        </p>}
       </div>
     </article>
   );

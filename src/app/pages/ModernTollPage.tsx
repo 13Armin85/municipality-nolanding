@@ -146,12 +146,6 @@ const billRows = (bill: RenovationBill): LabelValue[] => [
     label: bill.BillType === 2 ? "قیمت نهایی" : "مبلغ",
     value: `${Number(bill.Price || 0).toLocaleString("fa-IR")} ریال`,
   },
-  {
-    label: "دیرکرد",
-    value: `${Number(bill.DelayedPrice || 0).toLocaleString("fa-IR")} ریال`,
-  },
-  { label: "وضعیت", value: bill.PaymentStatus ? "پرداخت شده" : "پرداخت نشده" },
-  { label: "نشانی", value: bill.Address || emptyDisplay },
   { label: "توضیحات", value: bill.Description || emptyDisplay },
 ];
 
@@ -1377,12 +1371,12 @@ export function ModernTollPage({ isDark, toggleTheme }: ModernTollPageProps) {
     ? "برای پرداخت، ابتدا وارد حساب کاربری شوید."
     : !paymentIdentifiers
       ? "شناسه قبض و شناسه پرداخت برای این پرونده دریافت نشده است."
-      : "پس از دریافت توکن، به درگاه امن آسان‌پرداخت منتقل می‌شوید.";
+      : "";
   const servicePaymentHint = !token
     ? "برای پرداخت، ابتدا وارد حساب کاربری شوید."
     : !servicePaymentIdentifiers
       ? "شناسه قبض و شناسه پرداخت برای این خدمت دریافت نشده است."
-      : "پس از دریافت توکن، به درگاه امن آسان‌پرداخت منتقل می‌شوید.";
+      : "";
   const currentPaymentError = paymentErrorBillIndex === 0 ? paymentError : "";
   const servicePaymentError = paymentErrorBillIndex === 1 ? paymentError : "";
 
@@ -1632,7 +1626,7 @@ export function ModernTollPage({ isDark, toggleTheme }: ModernTollPageProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <HelpButton
                   title="عوارض نوسازی جاری"
-                  desc="پس از جستجو، اطلاعات قبض، مبلغ عوارض، دیرکرد و وضعیت پرداخت در این بخش نمایش داده می‌شود. خروجی PDF فقط وقتی داده دریافت شده باشد فعال است."
+                  desc="پس از جستجو، اطلاعات قبض و مبلغ عوارض در این بخش نمایش داده می‌شود. خروجی PDF فقط وقتی داده دریافت شده باشد فعال است."
                 />
                 {hasCurrentFees && (
                   <button
@@ -1679,9 +1673,9 @@ export function ModernTollPage({ isDark, toggleTheme }: ModernTollPageProps) {
                           <h3 className="text-sm font-bold text-foreground">
                             پرداخت آنلاین عوارض
                           </h3>
-                          <p className="mt-1 text-[11px] leading-5 text-muted-foreground sm:text-xs">
+                          {paymentHint && <p className="mt-1 text-[11px] leading-5 text-muted-foreground sm:text-xs">
                             {paymentHint}
-                          </p>
+                          </p>}
                           {paymentIdentifiers && (
                             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 [overflow-wrap:anywhere] text-[10px] text-foreground/70 sm:text-[11px]">
                               <span>
@@ -1790,9 +1784,9 @@ export function ModernTollPage({ isDark, toggleTheme }: ModernTollPageProps) {
                         <h3 className="text-sm font-bold text-foreground">
                           پرداخت آنلاین خدمات
                         </h3>
-                        <p className="mt-1 text-[11px] leading-5 text-muted-foreground sm:text-xs">
+                        {servicePaymentHint && <p className="mt-1 text-[11px] leading-5 text-muted-foreground sm:text-xs">
                           {servicePaymentHint}
-                        </p>
+                        </p>}
                         {servicePaymentIdentifiers && (
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 [overflow-wrap:anywhere] text-[10px] text-foreground/70 sm:text-[11px]">
                             <span>
