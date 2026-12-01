@@ -21,6 +21,54 @@ const evaluateConfig = async (source, env = {}) => {
   return module.default({ mode: "test" });
 };
 
+const listEndpoints = [
+  ["ADMIN_USERS_LIST", "/api/admin/users"],
+  ["ADMIN_SHAHKAR_LOGS", "/api/admin/shahkar/logs"],
+  ["ADMIN_SMS_LOGS", "/api/admin/sms/logs"],
+];
+
+async function loadAdminClients(config) {
+  const env = Object.fromEntries(Object.entries(config.define).map(([key, value]) => [key.replace("import.meta.env.", ""), JSON.parse(value)]));
+  const storage = moduleUrl('export const AUTH_TOKEN_KEY="token",REFRESH_TOKEN_KEY="refresh";export const expireStoredAuthSession=()=>{};export const storeAuthTokens=()=>{};');
+  const transport = moduleUrl(compile(await readFile(new URL("../src/app/data/api.ts", import.meta.url), "utf8"))
+    .replace('"../utils/authStorage"', JSON.stringify(storage)).replaceAll("import.meta.env", JSON.stringify(env)));
+  const pagination = moduleUrl(compile(await readFile(new URL("../src/app/data/pagination.ts", import.meta.url), "utf8")));
+  const clients = {};
+  for (const file of ["adminUsers", "adminIntegrations"]) {
+    const source = compile(await readFile(new URL(`../src/app/data/${file}.ts`, import.meta.url), "utf8"))
+      .replace('"./api"', JSON.stringify(transport))
+      .replace('"./pagination"', JSON.stringify(pagination))
+      .replace('"../utils/authStorage"', JSON.stringify(storage))
+      .replaceAll("import.meta.env", JSON.stringify(env));
+    Object.assign(clients, await import(moduleUrl(source)));
+  }
+  return clients;
+}
+
+async function captureAdminListRequests(config) {
+  const clients = await loadAdminClients(config);
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
+  const originalStorage = globalThis.localStorage;
+  globalThis.window = {};
+  globalThis.localStorage = { getItem: () => "Bearer TEST-TOKEN" };
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options });
+    return Response.json({ isSuccess: true, value: [] });
+  };
+  try {
+    await clients.fetchAdminUsers({ pageNumber: 2, pageSize: 20, name: "نام & نام", isActive: false });
+    await clients.fetchShahkarLogs({ pageNumber: 3, pageSize: 50 });
+    await clients.fetchSmsLogs({ pageNumber: 4, pageSize: 10 });
+    return requests;
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.window = originalWindow;
+    globalThis.localStorage = originalStorage;
+  }
+}
+
 test("changing the five Vite defaults changes both browser URLs and matching proxy targets", async () => {
   const families = [
     ["API", "/api", "http://127.0.0.1:6102/old"],
@@ -71,4 +119,64 @@ test("client API transports use supplied base addresses without hardcoded fallba
       "http://127.0.0.1:7102/service/api/test", "http://127.0.0.1:7103/service/api/test", "http://127.0.0.1:7104/service/api/test",
     ]);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("list endpoint defaults in Vite control actual browser requests with paging and filters", async () => {
+  let source = configuration.replace(/^const DEFAULT_DOTNET10_API_BASE_URL =\s*"[^"]*";/m, 'const DEFAULT_DOTNET10_API_BASE_URL = "http://127.0.0.1:7650/core";');
+  for (const [family] of listEndpoints) {
+    source = source.replace(new RegExp(`^const DEFAULT_${family}_ENDPOINT =\\s*"[^"]*";`, "m"), `const DEFAULT_${family}_ENDPOINT = "/custom/${family.toLowerCase()}";`);
+  }
+  const config = await evaluateConfig(source);
+  const requests = await captureAdminListRequests(config);
+  listEndpoints.forEach(([family], index) => {
+    assert.equal(JSON.parse(config.define[`import.meta.env.VITE_${family}_ENDPOINT`]), `/custom/${family.toLowerCase()}`);
+    assert.equal(requests[index].url.split("?")[0], `http://127.0.0.1:7650/core/custom/${family.toLowerCase()}`);
+    assert.equal(new Headers(requests[index].options.headers).get("Authorization"), "Bearer TEST-TOKEN");
+    assert.equal(requests[index].options.cache, "no-store");
+  });
+  const queries = requests.map(({ url }) => new URL(url).searchParams);
+  assert.equal(queries[0].get("pageNumber"), "2");
+  assert.equal(queries[0].get("pageSize"), "20");
+  assert.equal(queries[0].get("name"), "نام & نام");
+  assert.equal(queries[0].get("isActive"), "false");
+  assert.equal(queries[1].get("pageNumber"), "3");
+  assert.equal(queries[1].get("pageSize"), "50");
+  assert.equal(queries[2].get("pageNumber"), "4");
+  assert.equal(queries[2].get("pageSize"), "10");
+});
+
+test("environment endpoint overrides support relative paths, absolute URLs and existing query parameters", async () => {
+  const config = await evaluateConfig(configuration, {
+    VITE_DOTNET10_API_BASE_URL: "https://core.example.test/v2/",
+    VITE_ADMIN_USERS_LIST_ENDPOINT: " /custom/users?tenant=city&pageNumber=99&pageSize=99 ",
+    VITE_ADMIN_SHAHKAR_LOGS_ENDPOINT: "custom/shahkar/",
+    VITE_ADMIN_SMS_LOGS_ENDPOINT: "https://sms.example.test/reports?tenant=city",
+  });
+  const requests = await captureAdminListRequests(config);
+  assert.equal(requests[0].url.split("?")[0], "https://core.example.test/v2/custom/users");
+  assert.equal(requests[1].url, "https://core.example.test/v2/custom/shahkar?pageNumber=3&pageSize=50");
+  assert.equal(requests[2].url.split("?")[0], "https://sms.example.test/reports");
+  const usersQuery = new URL(requests[0].url).searchParams;
+  assert.equal(usersQuery.get("tenant"), "city");
+  assert.deepEqual(usersQuery.getAll("pageNumber"), ["2"]);
+  assert.deepEqual(usersQuery.getAll("pageSize"), ["20"]);
+  assert.equal(usersQuery.get("name"), "نام & نام");
+  assert.equal(usersQuery.get("isActive"), "false");
+  const smsQuery = new URL(requests[2].url).searchParams;
+  assert.equal(smsQuery.get("tenant"), "city");
+  assert.equal(smsQuery.get("pageNumber"), "4");
+  assert.equal(smsQuery.get("pageSize"), "10");
+});
+
+test("empty list endpoint overrides use Vite defaults and inherit the shared core API base", async () => {
+  const config = await evaluateConfig(configuration, {
+    VITE_DOTNET10_API_URL: "http://127.0.0.1:6500",
+    VITE_ADMIN_USERS_LIST_ENDPOINT: " ",
+    VITE_ADMIN_SHAHKAR_LOGS_ENDPOINT: "",
+  });
+  const requests = await captureAdminListRequests(config);
+  listEndpoints.forEach(([family, path], index) => {
+    assert.equal(JSON.parse(config.define[`import.meta.env.VITE_${family}_ENDPOINT`]), path);
+    assert.equal(requests[index].url.split("?")[0], `http://127.0.0.1:6500${path}`);
+  });
 });

@@ -1,6 +1,6 @@
 import { dotNet10ApiFetch } from "./api";
 import { AUTH_TOKEN_KEY } from "../utils/authStorage";
-import { pageQuery, readPage, type PageRequest, type PageResult } from "./pagination";
+import { pageQuery, readPage, withQueryParameters, type PageRequest, type PageResult } from "./pagination";
 
 type ApiEnvelope<T = unknown> = {
   isSuccess?: boolean;
@@ -51,8 +51,8 @@ export interface SmsLog {
 
 const SHAHKAR_ENDPOINT = "/api/admin/shahkar";
 const SMS_ENDPOINT = "/api/admin/sms";
-const SHAHKAR_LOGS_ENDPOINT = `${SHAHKAR_ENDPOINT}/logs`;
-const SMS_LOGS_ENDPOINT = `${SMS_ENDPOINT}/logs`;
+const SHAHKAR_LOGS_ENDPOINT = import.meta.env.VITE_ADMIN_SHAHKAR_LOGS_ENDPOINT;
+const SMS_LOGS_ENDPOINT = import.meta.env.VITE_ADMIN_SMS_LOGS_ENDPOINT;
 const SMS_PANEL_TYPE_ENDPOINT = `${SMS_ENDPOINT}/panelType`;
 
 function getAuthHeaders(): HeadersInit {
@@ -131,8 +131,8 @@ export async function fetchShahkarLogs(
   signal?: AbortSignal,
 ): Promise<PageResult<ShahkarLog>> {
   const data = await requestAdminSettings(
-    `${SHAHKAR_LOGS_ENDPOINT}?${pageQuery(request)}`,
-    { method: "GET", signal },
+    withQueryParameters(SHAHKAR_LOGS_ENDPOINT, pageQuery(request)),
+    { method: "GET", cache: "no-store", signal },
     "دریافت گزارشات شاهکار ناموفق بود.",
   );
   return readPage<ShahkarLog>(data, request);
@@ -197,8 +197,8 @@ export async function fetchSmsLogs(
   signal?: AbortSignal,
 ): Promise<PageResult<SmsLog>> {
   const data = await requestAdminSettings(
-    `${SMS_LOGS_ENDPOINT}?${pageQuery(request)}`,
-    { method: "GET", signal },
+    withQueryParameters(SMS_LOGS_ENDPOINT, pageQuery(request)),
+    { method: "GET", cache: "no-store", signal },
     "دریافت گزارشات پنل پیامکی ناموفق بود.",
   );
   return readPage<SmsLog>(data, request);

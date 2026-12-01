@@ -10,6 +10,11 @@ async function loadModule(file, replacements = {}) {
   let source = ts.transpileModule(await readFile(new URL(`../src/app/data/${file}.ts`, import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText;
+  source = source.replaceAll("import.meta.env", JSON.stringify({
+    VITE_ADMIN_USERS_LIST_ENDPOINT: "/api/admin/users",
+    VITE_ADMIN_SHAHKAR_LOGS_ENDPOINT: "/api/admin/shahkar/logs",
+    VITE_ADMIN_SMS_LOGS_ENDPOINT: "/api/admin/sms/logs",
+  }));
   for (const [path, url] of Object.entries(replacements)) source = source.replaceAll(JSON.stringify(path), JSON.stringify(url));
   return moduleUrl(source);
 }
@@ -40,6 +45,7 @@ test("users, Shahkar and SMS use their supplied endpoints with one-based server 
     const [url, options] = requests.at(-1);
     assert.equal(url, `${endpoint}?pageNumber=3&pageSize=20`);
     assert.equal(options.method, "GET");
+    assert.equal(options.cache, "no-store");
     assert.equal(options.headers.Authorization, "Bearer TEST-TOKEN");
     assert.equal(options.signal, controller.signal);
     assert.equal(result.pageNumber, 3);
@@ -116,6 +122,70 @@ test("array-only responses never invent totals and permit moving forward until a
 test("explicit next-page flags take precedence over a full page", () => {
   const page = readPage({ value: { items: Array(10).fill({}), hasNextPage: false } }, { pageNumber: 1, pageSize: 10 });
   assert.equal(page.hasNextPage, false);
+});
+
+test("each admin list fetches distinct server pages at every selectable page size and preserves all records", async () => {
+  const records = Array.from({ length: 47 }, (_, index) => ({ id: String(index + 1), name: `Name ${index + 1}` }));
+  globalThis.__adminFetch = async (endpoint, options) => {
+    requests.push([endpoint, options]);
+    const query = new URL(endpoint, "https://example.test").searchParams;
+    const pageNumber = Number(query.get("pageNumber"));
+    const pageSize = Number(query.get("pageSize"));
+    return Response.json({ isSuccess: true, value: {
+      items: records.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
+      pageNumber, pageSize, totalCount: records.length,
+    } });
+  };
+  for (const fetchPage of [fetchAdminUsers, fetchShahkarLogs, fetchSmsLogs]) {
+    for (const pageSize of [10, 20, 50]) {
+      const received = [];
+      const before = requests.length;
+      for (let pageNumber = 1; pageNumber <= Math.ceil(records.length / pageSize); pageNumber++) {
+        const page = await fetchPage({ pageNumber, pageSize });
+        assert.equal(page.items.length, Math.min(pageSize, records.length - (pageNumber - 1) * pageSize));
+        assert.equal(page.pageNumber, pageNumber);
+        assert.equal(page.pageSize, pageSize);
+        assert.equal(page.totalPages, Math.ceil(records.length / pageSize));
+        assert.equal(page.hasNextPage, pageNumber < page.totalPages);
+        received.push(...page.items.map(item => item.id));
+      }
+      assert.deepEqual(received, records.map(item => item.id));
+      assert.equal(requests.length - before, Math.ceil(records.length / pageSize));
+    }
+  }
+});
+
+test("combined filters remain present when changing the server page or its size", async () => {
+  const filters = toAdminUserFilters({ name: "علی", family: "احمدی", isActive: "false" });
+  for (const request of [{ pageNumber: 1, pageSize: 10 }, { pageNumber: 2, pageSize: 10 }, { pageNumber: 1, pageSize: 50 }]) {
+    await fetchAdminUsers({ ...request, ...filters });
+    const query = new URL(requests.at(-1)[0], "https://example.test").searchParams;
+    for (const [key, value] of Object.entries({ ...request, ...filters })) assert.equal(query.get(key), String(value));
+  }
+});
+
+test("server paging metadata determines the displayed page size and next page when the server caps a request", () => {
+  const items = Array.from({ length: 20 }, (_, id) => ({ id }));
+  for (const response of [
+    { value: { items, pageNumber: 2, pageSize: 20, totalCount: 47 } },
+    { Value: { Items: items, Pagination: { PageNumber: 2, PageSize: 20, TotalCount: 47 } } },
+    { value: items, pagination: { currentPage: 2, pageSize: 20, totalRecords: 47 } },
+  ]) {
+    const page = readPage(response, { pageNumber: 2, pageSize: 50 });
+    assert.equal(page.pageNumber, 2);
+    assert.equal(page.pageSize, 20);
+    assert.equal(page.totalPages, 3);
+    assert.equal(page.hasNextPage, true);
+    assert.equal(page.items.length, 20);
+  }
+});
+
+test("invalid page metadata falls back to the requested page and size", () => {
+  for (const invalid of [0, -1, 1.5, "invalid", null]) {
+    const page = readPage({ value: { items: [], pageNumber: invalid, pageSize: invalid } }, { pageNumber: 3, pageSize: 50 });
+    assert.equal(page.pageNumber, 3);
+    assert.equal(page.pageSize, 50);
+  }
 });
 
 test("malformed pages, HTTP errors, failure envelopes and cancellation cannot appear as empty success", async () => {

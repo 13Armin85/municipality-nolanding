@@ -120,6 +120,8 @@ function withDotNet48Headers(options?: RequestInit): RequestInit {
 }
 
 export function dotNet10ApiUrl(endpoint: string) {
+  if (/^https?:\/\//i.test(endpoint)) return endpoint;
+
   const normalizedEndpoint = endpoint.startsWith("/")
     ? endpoint
     : `/${endpoint}`;

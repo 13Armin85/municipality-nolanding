@@ -11,6 +11,12 @@ const DEFAULT_RENOVATION_BILL_API_BASE_URL =
   "https://shahrvandyar.com/api-shahrsazi";
 const DEFAULT_SMS_API_BASE_URL = "https://shahrvandyar.com/api-core";
 
+// List endpoints accept a path relative to DOTNET10_API_BASE_URL or a full URL.
+// The users endpoint serves both pagination and filters.
+const DEFAULT_ADMIN_USERS_LIST_ENDPOINT = "/api/admin/users";
+const DEFAULT_ADMIN_SHAHKAR_LOGS_ENDPOINT = "/api/admin/shahkar/logs";
+const DEFAULT_ADMIN_SMS_LOGS_ENDPOINT = "/api/admin/sms/logs";
+
 // const DEFAULT_API_BASE_URL = "http://192.168.10.3:6300";
 // const DEFAULT_DOTNET10_API_BASE_URL = "http://192.168.10.3:6500";
 // const DEFAULT_PAYMENT_API_BASE_URL = "http://192.168.10.3:6500";
@@ -114,6 +120,15 @@ export default defineConfig(({ mode }) => {
       ),
       "import.meta.env.VITE_SMS_API_BASE_URL": JSON.stringify(
         readEnvUrl(env, ["VITE_SMS_API_BASE_URL"], DEFAULT_SMS_API_BASE_URL),
+      ),
+      "import.meta.env.VITE_ADMIN_USERS_LIST_ENDPOINT": JSON.stringify(
+        readEnvUrl(env, ["VITE_ADMIN_USERS_LIST_ENDPOINT"], DEFAULT_ADMIN_USERS_LIST_ENDPOINT),
+      ),
+      "import.meta.env.VITE_ADMIN_SHAHKAR_LOGS_ENDPOINT": JSON.stringify(
+        readEnvUrl(env, ["VITE_ADMIN_SHAHKAR_LOGS_ENDPOINT"], DEFAULT_ADMIN_SHAHKAR_LOGS_ENDPOINT),
+      ),
+      "import.meta.env.VITE_ADMIN_SMS_LOGS_ENDPOINT": JSON.stringify(
+        readEnvUrl(env, ["VITE_ADMIN_SMS_LOGS_ENDPOINT"], DEFAULT_ADMIN_SMS_LOGS_ENDPOINT),
       ),
     },
 

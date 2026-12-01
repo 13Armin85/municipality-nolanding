@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PaginationControls } from "../../components/PaginationControls";
 import { AnimatePresence, motion } from "motion/react";
 import {
   CheckCircle2,
+  ChevronDown,
   Edit3,
   Filter,
   KeyRound,
@@ -165,6 +166,8 @@ function UserCard({
 
 export function UserManagement() {
   const [users, setUsers] = useState([]);
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const filterPanelId = useId();
   const [filterForm, setFilterForm] = useState(emptyUserFilters);
   const [paging, setPaging] = useState({ pageNumber: 1, pageSize: 10 });
   const [filters, setFilters] = useState({});
@@ -190,6 +193,10 @@ export function UserManagement() {
     try {
       const result = await fetchAdminUsers({ ...paging, ...filters }, signal);
       if (signal?.aborted || currentRequest !== requestId.current) return;
+      if (result.totalPages !== null && result.pageNumber > Math.max(1, result.totalPages)) {
+        setPaging({ pageNumber: Math.max(1, result.totalPages), pageSize: result.pageSize });
+        return;
+      }
       setUsers(result.items);
       setPage(result);
     } catch (requestError) {
@@ -301,12 +308,13 @@ export function UserManagement() {
         </button>
       </div>
 
-      <form onSubmit={handleApplyFilters} autoComplete="off" aria-label="فیلتر کاربران" className="rounded-xl border border-border/70 bg-card p-4 sm:p-5">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+          <button type="button" onClick={() => setIsFiltersOpen(current => !current)} aria-expanded={isFiltersOpen} aria-controls={filterPanelId} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border/70 bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted">
             <Filter className="h-4 w-4 text-primary" aria-hidden="true" />
             فیلتر کاربران
-          </h3>
+            {Object.keys(filters).length > 0 && <span className="rounded-md bg-primary/10 px-2 py-0.5 text-primary">{Object.keys(filters).length.toLocaleString("fa-IR")}</span>}
+            <ChevronDown className={`h-4 w-4 transition-transform ${isFiltersOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={() => void loadUsers()}
@@ -317,7 +325,8 @@ export function UserManagement() {
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </button>
-        </div>
+      </div>
+      <form id={filterPanelId} hidden={!isFiltersOpen} onSubmit={handleApplyFilters} autoComplete="off" aria-label="فیلتر کاربران" className="rounded-xl border border-border/70 bg-card p-4 sm:p-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {userFilterFields.map(field => (
             <label key={field.name} className="min-w-0 space-y-2 text-sm text-muted-foreground">
@@ -476,12 +485,13 @@ export function UserManagement() {
       )}
 
       <PaginationControls
-        {...paging}
+        pageNumber={page?.pageNumber ?? paging.pageNumber}
+        pageSize={page?.pageSize ?? paging.pageSize}
         totalCount={page?.totalCount ?? null}
         totalPages={page?.totalPages ?? null}
         hasNextPage={page?.hasNextPage ?? false}
         isLoading={loading}
-        onPageChange={pageNumber => setPaging(current => ({ ...current, pageNumber }))}
+        onPageChange={pageNumber => setPaging({ pageNumber, pageSize: page?.pageSize ?? paging.pageSize })}
         onPageSizeChange={pageSize => setPaging({ pageNumber: 1, pageSize })}
       />
 

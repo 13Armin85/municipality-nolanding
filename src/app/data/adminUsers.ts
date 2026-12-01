@@ -1,6 +1,6 @@
 import { dotNet10ApiFetch } from "./api";
 import { AUTH_TOKEN_KEY } from "../utils/authStorage";
-import { pageQuery, readPage, type PageRequest, type PageResult } from "./pagination";
+import { pageQuery, readPage, withQueryParameters, type PageRequest, type PageResult } from "./pagination";
 
 export interface AdminUserFilters {
   name?: string;
@@ -124,6 +124,7 @@ type RawAdminRole = Partial<AdminRole> & {
 };
 
 const USERS_ENDPOINT = "/api/admin/users";
+const USERS_LIST_ENDPOINT = import.meta.env.VITE_ADMIN_USERS_LIST_ENDPOINT;
 const USER_ROLES_ENDPOINT = "/api/admin/users/roles";
 
 function getAuthHeaders(): HeadersInit {
@@ -290,8 +291,9 @@ export async function fetchAdminUsers(
     const value = request[key];
     if (value !== undefined && String(value).trim() !== "") query.set(key, String(value).trim());
   }
-  const response = await dotNet10ApiFetch(`${USERS_ENDPOINT}?${query}`, {
+  const response = await dotNet10ApiFetch(withQueryParameters(USERS_LIST_ENDPOINT, query), {
     method: "GET",
+    cache: "no-store",
     headers: getAuthHeaders(),
     signal,
   });

@@ -19,7 +19,7 @@ export function PaginationControls({
       <label className="flex items-center gap-2 text-sm text-muted-foreground">
         تعداد در صفحه
         <select value={pageSize} disabled={isLoading} onChange={event => onPageSizeChange(Number(event.target.value))} className="min-h-10 rounded-lg border border-border bg-card px-3 text-foreground">
-          {[10, 20, 50].map(size => <option key={size} value={size}>{size.toLocaleString("fa-IR")}</option>)}
+          {[...new Set([10, 20, 50, pageSize])].sort((a, b) => a - b).map(size => <option key={size} value={size}>{size.toLocaleString("fa-IR")}</option>)}
         </select>
       </label>
       <span role="status" className="text-sm text-muted-foreground">

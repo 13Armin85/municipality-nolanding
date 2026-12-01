@@ -279,6 +279,10 @@ function IntegrationLogsPage<T extends { id: string }>({
       try {
         const result = await fetchLogs(paging, signal);
         if (signal?.aborted || currentRequest !== requestId.current) return;
+        if (result.totalPages !== null && result.pageNumber > Math.max(1, result.totalPages)) {
+          setPaging({ pageNumber: Math.max(1, result.totalPages), pageSize: result.pageSize });
+          return;
+        }
         setRows(result.items);
         setPage(result);
         setMessage(null);
@@ -359,12 +363,13 @@ function IntegrationLogsPage<T extends { id: string }>({
           <LogsTable columns={columns} rows={rows} />
         )}
         <PaginationControls
-          {...paging}
+          pageNumber={page?.pageNumber ?? paging.pageNumber}
+          pageSize={page?.pageSize ?? paging.pageSize}
           totalCount={page?.totalCount ?? null}
           totalPages={page?.totalPages ?? null}
           hasNextPage={page?.hasNextPage ?? false}
           isLoading={isLoading}
-          onPageChange={pageNumber => setPaging(current => ({ ...current, pageNumber }))}
+          onPageChange={pageNumber => setPaging({ pageNumber, pageSize: page?.pageSize ?? paging.pageSize })}
           onPageSizeChange={pageSize => setPaging({ pageNumber: 1, pageSize })}
         />
       </div>
